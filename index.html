@@ -823,31 +823,57 @@ footer{background:var(--charcoal);border-top:1px solid var(--line);padding-block
     submitBtn.disabled = true;
     submitBtn.textContent = 'Sending inquiry…';
 
-    var formBody = new URLSearchParams();
-    formBody.append(GOOGLE_FORM.fields.name, payload.name);
-    formBody.append(GOOGLE_FORM.fields.phone, payload.phone);
-    formBody.append(GOOGLE_FORM.fields.email, payload.email);
-    formBody.append(GOOGLE_FORM.fields.type, payload.type);
-    formBody.append(GOOGLE_FORM.fields.message, '[' + payload.ref + '] ' + payload.message);
+    if(!navigator.onLine){
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch(err){}
+      renderReceipt(payload, true);
+      msgEl.textContent = 'You appear to be offline — use the email client button below to send.';
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Send inquiry';
+      return;
+    }
 
-    fetch(GOOGLE_FORM.action, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: formBody.toString()
-    }).then(function(){
+    var iframeName = 'gforms_target_' + Date.now();
+    var iframe = document.createElement('iframe');
+    iframe.name = iframeName;
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+
+    var hiddenForm = document.createElement('form');
+    hiddenForm.action = GOOGLE_FORM.action;
+    hiddenForm.method = 'POST';
+    hiddenForm.target = iframeName;
+    hiddenForm.style.display = 'none';
+
+    var entries = [
+      [GOOGLE_FORM.fields.name, payload.name],
+      [GOOGLE_FORM.fields.phone, payload.phone],
+      [GOOGLE_FORM.fields.email, payload.email],
+      [GOOGLE_FORM.fields.type, payload.type],
+      [GOOGLE_FORM.fields.message, '[' + payload.ref + '] ' + payload.message]
+    ];
+    entries.forEach(function(pair){
+      var inp = document.createElement('input');
+      inp.type = 'hidden';
+      inp.name = pair[0];
+      inp.value = pair[1];
+      hiddenForm.appendChild(inp);
+    });
+
+    document.body.appendChild(hiddenForm);
+    hiddenForm.submit();
+
+    setTimeout(function(){
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch(err){}
       renderReceipt(payload, false);
       form.reset();
       msgEl.textContent = 'Inquiry transmitted successfully.';
-    }).catch(function(){
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch(err){}
-      renderReceipt(payload, true);
-      msgEl.textContent = 'Network unavailable — use the email client button below to send.';
-    }).finally(function(){
       submitBtn.disabled = false;
       submitBtn.textContent = 'Send inquiry';
-    });
+      setTimeout(function(){
+        if(hiddenForm.parentNode) hiddenForm.parentNode.removeChild(hiddenForm);
+        if(iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 2000);
+    }, 900);
   });
 })();
 </script>
